@@ -8,9 +8,11 @@ spring:
     active: dev
   datasource:
     driver-class-name: com.mysql.cj.jdbc.Driver
-    url: jdbc:mysql://localhost:3306/catalogo?useSSL=false&serverTimezone=UTC&allowPublicKeyRetrieval=true
-    username: root
-    password: system
+    # Si tu MySQL local tiene otro usuario/password, define las variables de
+    # entorno DB_URL / DB_USERNAME / DB_PASSWORD en vez de editar esta linea.
+    url: ${DB_URL:jdbc:mysql://localhost:3306/catalogo?useSSL=false&serverTimezone=UTC&allowPublicKeyRetrieval=true}
+    username: ${DB_USERNAME:root}
+    password: ${DB_PASSWORD:system}
   jpa:
     database: mysql
     database-platform: org.hibernate.dialect.MySQLDialect

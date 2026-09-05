@@ -30,11 +30,23 @@
 .PARAMETER JavaHome
     Ruta al JAVA_HOME a usar. Si se omite, se usa "java" del PATH.
 
+.PARAMETER DbUsername
+    Usuario de MySQL a usar (por defecto "root"). Util si tu MySQL local no
+    usa root/system como en la config por defecto de los application.yml.
+
+.PARAMETER DbPassword
+    Password de MySQL a usar (por defecto "system"). Cada quien tiene una
+    contraseña distinta en su propio MySQL local: pasa la tuya aqui en vez
+    de editar los application.yml (que estan versionados en git).
+
 .EXAMPLE
     .\iniciar-microservicios.ps1
 
 .EXAMPLE
     .\iniciar-microservicios.ps1 -SkipBuild
+
+.EXAMPLE
+    .\iniciar-microservicios.ps1 -DbUsername root -DbPassword miClaveLocal
 
 .EXAMPLE
     .\iniciar-microservicios.ps1 -JavaHome "C:\Program Files\Eclipse Adoptium\jdk-25.0.4.7-hotspot"
@@ -44,10 +56,19 @@
 param(
     [switch]$SkipBuild,
     [switch]$SkipVehiculos,
-    [string]$JavaHome
+    [string]$JavaHome,
+    [string]$DbUsername,
+    [string]$DbPassword
 )
 
 $ErrorActionPreference = "Stop"
+
+# Si se pasan credenciales de BD por parametro, se exponen como variables de
+# entorno para que las hereden los procesos java hijos (los application.yml
+# usan ${DB_USERNAME:root} / ${DB_PASSWORD:system}, o sea que esto pisa el
+# valor por defecto sin tener que tocar ningun archivo versionado).
+if ($DbUsername) { $env:DB_USERNAME = $DbUsername }
+if ($DbPassword) { $env:DB_PASSWORD = $DbPassword }
 
 # ============================================================
 # Configuración

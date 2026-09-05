@@ -13,9 +13,11 @@ spring:
     active: dev                # Entorno por defecto al arrancar en local
   datasource:                  # ← dentro de spring, como corresponde
     driver-class-name: com.mysql.cj.jdbc.Driver
-    url: jdbc:mysql://localhost:3306/recursos?useSSL=false&serverTimezone=UTC&allowPublicKeyRetrieval=true
-    username: root
-    password: system           # ⚠️ Solo válido en local. NUNCA subir credenciales reales a Git.
+    # Si tu MySQL local tiene otro usuario/password, define las variables de
+    # entorno DB_URL / DB_USERNAME / DB_PASSWORD en vez de editar esta linea.
+    url: ${DB_URL:jdbc:mysql://localhost:3306/recursos?useSSL=false&serverTimezone=UTC&allowPublicKeyRetrieval=true}
+    username: ${DB_USERNAME:root}
+    password: ${DB_PASSWORD:system}   # ⚠️ Solo válido en local. NUNCA subir credenciales reales a Git.
 
   jpa:                         # ← dentro de spring, como corresponde
     database: mysql
