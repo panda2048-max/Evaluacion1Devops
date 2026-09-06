@@ -17,9 +17,9 @@ spring:
     # define las variables de entorno DB_URL / DB_USERNAME / DB_PASSWORD antes
     # de arrancar (o pasalas al script iniciar-microservicios.ps1) y se usaran
     # esas en vez del valor por defecto despues de los ":".
-    url: ${DB_URL:jdbc:mysql://localhost:3306/usuarios?useSSL=false&serverTimezone=UTC&allowPublicKeyRetrieval=true}
-    username: ${DB_USERNAME:root}
-    password: ${DB_PASSWORD:system}   # ⚠️ Solo válido en local. NUNCA subir credenciales reales a Git.
+    url: ${DB_URL:jdbc:mysql://database-1.cnfogkapnlmj.us-east-1.rds.amazonaws.com/usuarios?useSSL=false&serverTimezone=UTC&allowPublicKeyRetrieval=true}
+    username: ${DB_USERNAME:admin}
+    password: ${DB_PASSWORD:XqqX6man8fMLAss}   # ⚠️ Solo válido en local. NUNCA subir credenciales reales a Git.
 
   jpa:                         # ← dentro de spring, como corresponde
     database: mysql
