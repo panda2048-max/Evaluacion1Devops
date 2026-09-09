@@ -68,12 +68,7 @@ jobs:
           username: ${{ secrets.EC2_USER }}
           key: ${{ secrets.EC2_SSH_KEY }}
           port: ${{ secrets.EC2_PORT || 22 }}
-          source: |
-            Biblioteca-Springboot/eureka/target/cl-triskeledu-eureka-1.0-SNAPSHOT.jar
-            Biblioteca-Springboot/ms-usuarios/target/cl-triskeledu-usuarios-0.0.1-SNAPSHOT.jar
-            Biblioteca-Springboot/ms-catalogo/target/cl-triskeledu-catalogo-0.0.1-SNAPSHOT.jar
-            Biblioteca-Springboot/ms-recursos/target/cl-triskeledu-recursos-0.0.1-SNAPSHOT.jar
-            Biblioteca-Springboot/api-gateway/target/cl-triskeledu-gateway-0.0.1-SNAPSHOT.jar
+          source: 'Biblioteca-Springboot/eureka/target/cl-triskeledu-eureka-1.0-SNAPSHOT.jar,Biblioteca-Springboot/ms-usuarios/target/cl-triskeledu-usuarios-0.0.1-SNAPSHOT.jar,Biblioteca-Springboot/ms-catalogo/target/cl-triskeledu-catalogo-0.0.1-SNAPSHOT.jar,Biblioteca-Springboot/ms-recursos/target/cl-triskeledu-recursos-0.0.1-SNAPSHOT.jar,Biblioteca-Springboot/api-gateway/target/cl-triskeledu-gateway-0.0.1-SNAPSHOT.jar'
           target: '/home/${{ secrets.EC2_USER }}/micros'
           strip_components: 3
 
