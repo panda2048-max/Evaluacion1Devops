@@ -1,0 +1,254 @@
+name: Deploy Servicios Prueba 1
+
+# Este archivo debe vivir en la RAIZ del repo: <raiz-del-repo>/.github/workflows/
+# El proyecto Maven multi-modulo esta en la subcarpeta Biblioteca-Springboot/.
+# GitHub solo lee workflows en .github/workflows/ de la raiz del repo.
+#
+# Despliega: eureka, ms-usuarios, ms-catalogo, ms-recursos, api-gateway.
+# ms-vehiculos queda fuera de este pipeline a proposito.
+#
+# Secrets requeridos en el repo (Settings > Secrets and variables > Actions):
+#   EC2_HOST      - IP publica o DNS de la instancia
+#   EC2_USER      - usuario SSH (normalmente "ubuntu")
+#   EC2_SSH_KEY   - contenido completo de la llave privada .pem
+#   EC2_PORT      - opcional, por defecto 22
+#   RDS_HOST      - host:puerto del RDS, ej: database-1.xxxx.us-east-1.rds.amazonaws.com:3306
+#   RDS_USERNAME  - usuario de la base de datos
+#   RDS_PASSWORD  - password de la base de datos
+#
+# Los 5 servicios systemd se crean/actualizan automaticamente en cada deploy,
+# no hace falta crearlos a mano en la instancia antes de la primera ejecucion.
+
+on:
+  push:
+    branches: [main]
+    paths:
+      - 'Biblioteca-Springboot/common/**'
+      - 'Biblioteca-Springboot/eureka/**'
+      - 'Biblioteca-Springboot/ms-usuarios/**'
+      - 'Biblioteca-Springboot/ms-catalogo/**'
+      - 'Biblioteca-Springboot/ms-recursos/**'
+      - 'Biblioteca-Springboot/api-gateway/**'
+      - 'Biblioteca-Springboot/pom.xml'
+      - '.github/workflows/deploy-servicios-prueba-1.yml'
+  workflow_dispatch:
+
+concurrency:
+  group: deploy-servicios-prueba-1
+  cancel-in-progress: true
+
+defaults:
+  run:
+    working-directory: Biblioteca-Springboot
+
+jobs:
+  build-and-deploy:
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Checkout codigo
+        uses: actions/checkout@v4
+
+      - name: Configurar JDK 21
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '21'
+          cache: maven
+
+      - name: Compilar los 5 modulos con Maven (sin ms-vehiculos)
+        run: |
+          chmod +x mvnw
+          ./mvnw -B clean package -DskipTests -pl eureka,ms-usuarios,ms-catalogo,ms-recursos,api-gateway -am
+
+      - name: Copiar los jars a la instancia EC2
+        uses: appleboy/scp-action@v0.1.7
+        with:
+          host: ${{ secrets.EC2_HOST }}
+          username: ${{ secrets.EC2_USER }}
+          key: ${{ secrets.EC2_SSH_KEY }}
+          port: ${{ secrets.EC2_PORT || 22 }}
+          source: |
+            Biblioteca-Springboot/eureka/target/cl-triskeledu-eureka-1.0-SNAPSHOT.jar
+            Biblioteca-Springboot/ms-usuarios/target/cl-triskeledu-usuarios-0.0.1-SNAPSHOT.jar
+            Biblioteca-Springboot/ms-catalogo/target/cl-triskeledu-catalogo-0.0.1-SNAPSHOT.jar
+            Biblioteca-Springboot/ms-recursos/target/cl-triskeledu-recursos-0.0.1-SNAPSHOT.jar
+            Biblioteca-Springboot/api-gateway/target/cl-triskeledu-gateway-0.0.1-SNAPSHOT.jar
+          target: '/home/${{ secrets.EC2_USER }}/micros'
+          strip_components: 3
+
+      - name: Crear/actualizar los 5 servicios y reiniciarlos en orden
+        uses: appleboy/ssh-action@v1.0.3
+        with:
+          host: ${{ secrets.EC2_HOST }}
+          username: ${{ secrets.EC2_USER }}
+          key: ${{ secrets.EC2_SSH_KEY }}
+          port: ${{ secrets.EC2_PORT || 22 }}
+          script: |
+            set -euo pipefail
+
+            sudo tee /etc/systemd/system/eureka.service > /dev/null << 'EOF'
+            [Unit]
+            Description=Eureka Server
+            After=network.target
+
+            [Service]
+            User=${{ secrets.EC2_USER }}
+            WorkingDirectory=/home/${{ secrets.EC2_USER }}/micros
+            ExecStart=/usr/bin/java -Xms128m -Xmx320m -XX:MaxMetaspaceSize=160m -XX:+UseSerialGC -jar /home/${{ secrets.EC2_USER }}/micros/cl-triskeledu-eureka-1.0-SNAPSHOT.jar
+            SuccessExitStatus=143
+            Restart=on-failure
+            RestartSec=10
+
+            Environment="SPRING_PROFILES_ACTIVE=prod"
+
+            StandardOutput=journal
+            StandardError=journal
+
+            [Install]
+            WantedBy=multi-user.target
+            EOF
+
+            sudo tee /etc/systemd/system/ms-usuarios.service > /dev/null << 'EOF'
+            [Unit]
+            Description=Microservicio MS Usuarios
+            After=network.target
+
+            [Service]
+            User=${{ secrets.EC2_USER }}
+            WorkingDirectory=/home/${{ secrets.EC2_USER }}/micros
+            ExecStart=/usr/bin/java -Xms128m -Xmx320m -XX:MaxMetaspaceSize=160m -XX:+UseSerialGC -jar /home/${{ secrets.EC2_USER }}/micros/cl-triskeledu-usuarios-0.0.1-SNAPSHOT.jar
+            SuccessExitStatus=143
+            Restart=on-failure
+            RestartSec=10
+
+            Environment="SPRING_PROFILES_ACTIVE=prod"
+            Environment="DB_URL=jdbc:mysql://${{ secrets.RDS_HOST }}/usuarios?useSSL=false&serverTimezone=UTC&allowPublicKeyRetrieval=true"
+            Environment="DB_USERNAME=${{ secrets.RDS_USERNAME }}"
+            Environment="DB_PASSWORD=${{ secrets.RDS_PASSWORD }}"
+            Environment="EUREKA_URL=http://localhost:8761/eureka"
+
+            StandardOutput=journal
+            StandardError=journal
+
+            [Install]
+            WantedBy=multi-user.target
+            EOF
+
+            sudo tee /etc/systemd/system/ms-catalogo.service > /dev/null << 'EOF'
+            [Unit]
+            Description=Microservicio MS Catalogo
+            After=network.target
+
+            [Service]
+            User=${{ secrets.EC2_USER }}
+            WorkingDirectory=/home/${{ secrets.EC2_USER }}/micros
+            ExecStart=/usr/bin/java -Xms128m -Xmx320m -XX:MaxMetaspaceSize=160m -XX:+UseSerialGC -jar /home/${{ secrets.EC2_USER }}/micros/cl-triskeledu-catalogo-0.0.1-SNAPSHOT.jar
+            SuccessExitStatus=143
+            Restart=on-failure
+            RestartSec=10
+
+            Environment="SPRING_PROFILES_ACTIVE=prod"
+            Environment="DB_URL=jdbc:mysql://${{ secrets.RDS_HOST }}/catalogo?useSSL=false&serverTimezone=UTC&allowPublicKeyRetrieval=true"
+            Environment="DB_USERNAME=${{ secrets.RDS_USERNAME }}"
+            Environment="DB_PASSWORD=${{ secrets.RDS_PASSWORD }}"
+            Environment="EUREKA_URL=http://localhost:8761/eureka"
+
+            StandardOutput=journal
+            StandardError=journal
+
+            [Install]
+            WantedBy=multi-user.target
+            EOF
+
+            sudo tee /etc/systemd/system/ms-recursos.service > /dev/null << 'EOF'
+            [Unit]
+            Description=Microservicio MS Recursos
+            After=network.target
+
+            [Service]
+            User=${{ secrets.EC2_USER }}
+            WorkingDirectory=/home/${{ secrets.EC2_USER }}/micros
+            ExecStart=/usr/bin/java -Xms128m -Xmx320m -XX:MaxMetaspaceSize=160m -XX:+UseSerialGC -jar /home/${{ secrets.EC2_USER }}/micros/cl-triskeledu-recursos-0.0.1-SNAPSHOT.jar
+            SuccessExitStatus=143
+            Restart=on-failure
+            RestartSec=10
+
+            Environment="SPRING_PROFILES_ACTIVE=prod"
+            Environment="DB_URL=jdbc:mysql://${{ secrets.RDS_HOST }}/recursos?useSSL=false&serverTimezone=UTC&allowPublicKeyRetrieval=true"
+            Environment="DB_USERNAME=${{ secrets.RDS_USERNAME }}"
+            Environment="DB_PASSWORD=${{ secrets.RDS_PASSWORD }}"
+            Environment="EUREKA_URL=http://localhost:8761/eureka"
+
+            StandardOutput=journal
+            StandardError=journal
+
+            [Install]
+            WantedBy=multi-user.target
+            EOF
+
+            sudo tee /etc/systemd/system/api-gateway.service > /dev/null << 'EOF'
+            [Unit]
+            Description=API Gateway
+            After=network.target
+
+            [Service]
+            User=${{ secrets.EC2_USER }}
+            WorkingDirectory=/home/${{ secrets.EC2_USER }}/micros
+            ExecStart=/usr/bin/java -Xms128m -Xmx320m -XX:MaxMetaspaceSize=160m -XX:+UseSerialGC -jar /home/${{ secrets.EC2_USER }}/micros/cl-triskeledu-gateway-0.0.1-SNAPSHOT.jar
+            SuccessExitStatus=143
+            Restart=on-failure
+            RestartSec=10
+
+            Environment="SPRING_PROFILES_ACTIVE=prod"
+            Environment="EUREKA_URL=http://localhost:8761/eureka"
+
+            StandardOutput=journal
+            StandardError=journal
+
+            [Install]
+            WantedBy=multi-user.target
+            EOF
+
+            sudo systemctl daemon-reload
+            sudo systemctl enable eureka ms-usuarios ms-catalogo ms-recursos api-gateway
+
+            wait_healthy() {
+              local svc="$1"
+              local port="$2"
+              for i in $(seq 1 20); do
+                if curl -sf -m 5 -o /dev/null "http://localhost:${port}/actuator/health"; then
+                  echo "-> ${svc} arriba y respondiendo (puerto ${port})."
+                  return 0
+                fi
+                sleep 5
+              done
+              echo "ERROR: ${svc} no respondio a tiempo. Ultimos logs:"
+              sudo journalctl -u "${svc}" --no-pager -n 80
+              return 1
+            }
+
+            echo "Reiniciando eureka..."
+            sudo systemctl restart eureka
+            wait_healthy eureka 8761
+
+            echo "Reiniciando ms-usuarios..."
+            sudo systemctl restart ms-usuarios
+            wait_healthy ms-usuarios 9001
+
+            echo "Reiniciando ms-catalogo..."
+            sudo systemctl restart ms-catalogo
+            wait_healthy ms-catalogo 9002
+
+            echo "Reiniciando ms-recursos..."
+            sudo systemctl restart ms-recursos
+            wait_healthy ms-recursos 9003
+
+            echo "Reiniciando api-gateway..."
+            sudo systemctl restart api-gateway
+            wait_healthy api-gateway 9000
+
+            echo "=== Resumen final ==="
+            sudo systemctl is-active eureka ms-usuarios ms-catalogo ms-recursos api-gateway
+            echo "=== Servicios registrados en Eureka ==="
+            curl -s http://localhost:8761/eureka/apps -H 'Accept: application/json' | grep -o '"name":"[A-Z-]*"' || true
